@@ -1,6 +1,11 @@
 ;;;; packages.lisp — shuttle: a Lisp-native JavaScript engine.
 (defpackage #:shuttle
   (:use #:cl)
+  ;; the regex engine lives in comb (src/regex.lisp wraps its compile)
+  (:import-from #:comb
+   #:regex-exec #:rx-space-p
+   #:compiled-regex-source #:compiled-regex-flags #:compiled-regex-global
+   #:compiled-regex-sticky #:compiled-regex-group-names #:compiled-regex-has-indices)
   (:export
    ;; consumer API (the seam weft builds DOM bindings on)
    #:make-realm #:eval-script #:define-global #:make-host-object #:*clock-fn*

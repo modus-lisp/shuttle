@@ -12,6 +12,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+      # The regex engine is comb's; the source registry below finds it in the workspace.
+      - uses: actions/checkout@v4
+        with:
+          repository: modus-lisp/comb
+          path: comb
       - name: Install SBCL
         run: sudo apt-get update -qq && sudo apt-get install -y -qq sbcl
       - name: Self-test

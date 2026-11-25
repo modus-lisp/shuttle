@@ -4,14 +4,15 @@
 bytecode -> stack VM, with objects built on dispatchable internal methods (the
 host-binding seam a consumer like weft hangs DOM objects + reflow on). Oracle: test262."
   :version "0.0.1" :author "ynniv" :license "MIT"
-  :depends-on ()
+  ;; comb is the org's regex library; its engine (ECMAScript RegExp semantics, with
+  ;; \p{...} tables) was shuttle's own src/regex.lisp + src/unicode-props.lisp.
+  :depends-on ("comb")
   :serial t
   :components ((:module "src" :serial t
                 :components ((:file "packages") (:file "value") (:file "lex")
                              (:file "parse") (:file "module") (:file "compile") (:file "vm")
                              (:file "realm")
                              (:file "module-runtime")
-                             (:file "unicode-props")
                              (:file "regex")
                              ;; built-in method groups (one file per group)
                              (:module "builtins" :serial t

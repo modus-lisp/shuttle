@@ -101,8 +101,8 @@ the microtask queue; weft owns macrotasks** (timers, DOM events).
 `src/`: `value` (the value model + internal-method protocol — the seam) ·
 `lex` · `parse` (Pratt) · `compile` (AST → bytecode) · `vm` (stack VM +
 environments + closures + generator/async suspension) · `realm` (the consumer
-API + the intrinsics kernel) · `regex` (backtracking RegExp engine) ·
-`unicode-props` (Unicode property tables for `\p{…}`) · `builtins/` (the
+API + the intrinsics kernel) · `regex` (RegExp's engine is the org's regex
+library, [comb](https://github.com/modus-lisp/comb), which began here) · `builtins/` (the
 standard library, one file per built-in group, each self-registering via
 `register-builtin-installer`).
 
