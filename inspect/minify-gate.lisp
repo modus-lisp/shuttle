@@ -18,11 +18,12 @@
 ;;;; Files whose ORIGINAL does not parse are skipped: test262 is full of deliberate syntax errors,
 ;;;; and there is no tree to compare against.
 ;;;;
-;;;;   SHUTTLE_TEST262=<checkout> [SHUTTLE_MINGATE=start:count] sbcl --script inspect/minify-gate.lisp
+;;;;   SHUTTLE_TEST262=<checkout> [SHUTTLE_MINGATE=start:count] $LISP --script inspect/minify-gate.lisp
 
 (require :asdf)
-(push (truename (merge-pathnames "../" (directory-namestring *load-truename*)))
-      asdf:*central-registry*)
+(asdf:initialize-source-registry     ; this checkout's parent: the siblings (comb) are there too
+ `(:source-registry (:tree ,(truename (merge-pathnames "../../" (directory-namestring *load-truename*))))
+                    (:exclude "vendor" "deps" ".claude" ".git") :inherit-configuration))
 (handler-bind ((warning #'muffle-warning))
   (let ((*standard-output* (make-broadcast-stream))) (asdf:load-system "shuttle/bundle")))
 (in-package #:shuttle)

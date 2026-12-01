@@ -1,12 +1,14 @@
 ;;;; test262-sub.lisp — score ONE test262 subtree (a focused development gate).
 ;;;;   SHUTTLE_TEST262=<checkout> SHUTTLE_SUB=built-ins/Array/prototype/filter \
-;;;;     sbcl --control-stack-size 8 --dynamic-space-size 3072 --script inspect/test262-sub.lisp
+;;;;     $LISP --control-stack-size 8 --dynamic-space-size 3072 --script inspect/test262-sub.lisp
 ;;;; Reuses the full runner's engine (test262-lib.lisp: same harness/skip/scoring).
 ;;;; SHUTTLE_SUB is a case-sensitive substring matched against each test's path
 ;;;; under test/ (a directory prefix like "built-ins/Array/prototype/fill" or any
 ;;;; substring). Prints each FAIL path then "SUMMARY <pass> <total>".
 (require :asdf)
-(push (truename (merge-pathnames "../" (directory-namestring *load-truename*))) asdf:*central-registry*)
+(asdf:initialize-source-registry     ; this checkout's parent: the siblings (comb) are there too
+ `(:source-registry (:tree ,(truename (merge-pathnames "../../" (directory-namestring *load-truename*))))
+                    (:exclude "vendor" "deps" ".claude" ".git") :inherit-configuration))
 (handler-bind ((warning #'muffle-warning)) (asdf:load-system "shuttle"))
 (in-package #:shuttle)
 (load (merge-pathnames "test262-lib.lisp" (directory-namestring *load-truename*)))

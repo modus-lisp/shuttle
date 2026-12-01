@@ -8,20 +8,43 @@ on: [push, pull_request]
 jobs:
   gates:
     runs-on: ubuntu-latest
+    # A hang is a failure, not a 6-hour run.
+    timeout-minutes: 15
+    # The Lisp every step and every bin/ command runs on.
+    env:
+      LISP: sbcl
     steps:
       - uses: actions/checkout@v4
         with:
+          path: shuttle
           submodules: recursive
-      # The regex engine is comb's; the source registry below finds it in the workspace.
-      - uses: actions/checkout@v4
-        with:
-          repository: modus-lisp/comb
-          path: comb
+
+      # shuttle is one repo in a workspace of them, and the suite looks for siblings
+      # beside it.  The list is the TRANSITIVE set — when it goes stale the failure is
+      # "Component X not found", which reads like a broken build rather than a missing
+      # line here.  comb is the engine's regex; the rest are the npm client's (seal for
+      # TLS, natrium for SHA-512, cram for gunzip and tar, cl-transport under seal).
+      - name: Sibling checkouts
+        run: |
+          for repo in comb seal natrium cram cl-transport; do
+            git clone --depth 1 -q https://github.com/modus-lisp/$repo.git "$repo"
+          done
+
       - name: Install SBCL
         run: sudo apt-get update -qq && sudo apt-get install -y -qq sbcl
-      - name: Self-test
-        # The tree is rooted at THIS checkout, so the gate tests the code in front of
-        # it rather than whatever a local-projects symlink happens to point at.
-        env:
-          CL_SOURCE_REGISTRY: '(:source-registry (:tree "${{ github.workspace }}/") :inherit-configuration)'
-        run: sbcl --dynamic-space-size 3072 --non-interactive --eval '(require :asdf)' --load inspect/self-test.lisp
+
+      # NO QUICKLISP STEP: nothing in the transitive set depends on a third-party
+      # library, so there is nothing to install.  If an .asd gains one, add the step
+      # back as cl-nostr's gates.yml has it (installed with retries) and list the
+      # library there; the failure otherwise is "Component X not found".
+
+      # Every offline gate.  test262 needs a checkout of it and minutes of CPU, so it
+      # is run by hand (README, "Running the tests").
+      - name: Tests
+        working-directory: shuttle
+        run: bin/test
+
+      # The command a person types, started the way they start it.
+      - name: Command
+        working-directory: shuttle
+        run: bin/shuttle --help

@@ -3,11 +3,13 @@
 ;;;; exhaustion from a pathological test) then kills only this slice, not the
 ;;;; whole measurement — the batch driver (run262.sh) re-runs the rest.
 ;;;;   SHUTTLE_TEST262=<checkout> SHUTTLE_SLICE=<start>:<count> \
-;;;;   SHUTTLE_SLICE_OUT=<results-file> sbcl ... --script inspect/test262-slice.lisp
+;;;;   SHUTTLE_SLICE_OUT=<results-file> $LISP ... --script inspect/test262-slice.lisp
 ;;;; Appends one "AREA <area> <pass> <total>" line per area to the results file,
 ;;;; plus a final "SLICE <start> <count> <pass> <total> <skip>" line, then exits.
 (require :asdf)
-(push (truename (merge-pathnames "../" (directory-namestring *load-truename*))) asdf:*central-registry*)
+(asdf:initialize-source-registry     ; this checkout's parent: the siblings (comb) are there too
+ `(:source-registry (:tree ,(truename (merge-pathnames "../../" (directory-namestring *load-truename*))))
+                    (:exclude "vendor" "deps" ".claude" ".git") :inherit-configuration))
 (handler-bind ((warning #'muffle-warning)) (asdf:load-system "shuttle"))
 (in-package #:shuttle)
 (load (merge-pathnames "test262-lib.lisp" (directory-namestring *load-truename*)))

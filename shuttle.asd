@@ -62,7 +62,8 @@ host-binding seam a consumer like weft hangs DOM objects + reflow on). Oracle: t
                                            (:file "intl-plural-list-relative")
                                            (:file "intl-collator-segmenter-displaynames")))
                              ;; after every global it names
-                             (:file "threads")))))
+                             (:file "threads"))))
+  :in-order-to ((test-op (test-op "shuttle/test"))))
 
 ;;; The bundler is a separate system: the engine has no business depending on a file resolver,
 ;;; and a consumer embedding shuttle for scripting should not get one.
@@ -93,3 +94,29 @@ the deploy path, using shuttle's own parser for the modules and its own JSON for
   :depends-on (:shuttle)
   :components ((:module "src" :serial t
                 :components ((:file "minify") (:file "bundle")))))
+
+;;; The command a person types (bin/shuttle): MAIN takes the arguments and returns an exit code.
+(asdf:defsystem :shuttle/cli
+  :description "The shuttle command: install, bundle and minify JavaScript, without node."
+  :depends-on ("shuttle/npm" "shuttle/bundle" "cram")
+  :components ((:module "src" :components ((:file "cli")))))
+
+;;; Every offline gate.  test262 (inspect/test262*.lisp, run262.sh) and the minifier's sweep of
+;;; it (inspect/minify-gate.lisp) need a test262 checkout and minutes of CPU, so they are run
+;;; by hand; see the README.
+(asdf:defsystem :shuttle/test
+  :depends-on ("shuttle" "shuttle/semver" "shuttle/bundle" "shuttle/npm" "shuttle/cli")
+  :components ((:module "inspect"
+                :serial t
+                :components ((:file "gates")         ; a package per gate, seeing SHUTTLE's symbols
+                             (:file "self-test")     ; the pipeline and the host-binding seam
+                             (:file "module-gate")   ; every import/export form parses
+                             (:file "bundle-gate")   ; the bundler, on fixtures it writes to /tmp
+                             (:file "semver-gate")   ; 82,908 cases against npm's semver
+                             (:file "npm-gate")      ; the npm client's offline logic
+                             (:file "cli-test"))))   ; bin/shuttle's arguments, in the image
+  ;; Each RUN signals an error on a failure: test-op ignores what PERFORM returns.
+  :perform (test-op (o c)
+             (dolist (gate '(:shuttle.self-test :shuttle.module-gate :shuttle.bundle-gate
+                             :shuttle.semver-gate :shuttle.npm-gate :shuttle.cli-test))
+               (uiop:symbol-call gate :run))))

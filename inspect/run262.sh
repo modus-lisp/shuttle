@@ -28,7 +28,7 @@ export SHUTTLE_TEST262 SLICE OUTDIR
 seq 0 "$SLICE" $((TOTAL-1)) | \
   xargs -P "$JOBS" -I{} bash -c '
     SHUTTLE_SLICE="{}:$SLICE" SHUTTLE_SLICE_OUT="$OUTDIR/{}.tsv" \
-      sbcl --control-stack-size 256 --dynamic-space-size 4096 \
+      "${LISP:-sbcl}" --control-stack-size 256 --dynamic-space-size 4096 \
            --script inspect/test262-slice.lisp >/dev/null 2>>"$OUTDIR/{}.err"'
 
 # A slice that produced no SLICE line died: count it and SAY so, rather than

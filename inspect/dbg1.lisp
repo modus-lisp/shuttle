@@ -1,5 +1,7 @@
 (require :asdf)
-(push (truename (merge-pathnames "../" (directory-namestring *load-truename*))) asdf:*central-registry*)
+(asdf:initialize-source-registry     ; this checkout's parent: the siblings (comb) are there too
+ `(:source-registry (:tree ,(truename (merge-pathnames "../../" (directory-namestring *load-truename*))))
+                    (:exclude "vendor" "deps" ".claude" ".git") :inherit-configuration))
 (handler-bind ((warning #'muffle-warning)) (asdf:load-system "shuttle"))
 (in-package #:shuttle)
 (load (merge-pathnames "test262-lib.lisp" (directory-namestring *load-truename*)))

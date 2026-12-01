@@ -6,9 +6,10 @@ set -u
 cd "$(dirname "$0")/.."
 TREE="${1:-$HOME/nsite-build/node_modules}"
 [ -d "$TREE" ] || { echo "no such tree: $TREE (skipping)"; exit 77; }
-exec sbcl --dynamic-space-size 4096 --script /dev/stdin <<LISP
+exec "${LISP:-sbcl}" --dynamic-space-size 4096 --script /dev/stdin <<LISP
 (require :asdf)
-(push (truename "$PWD/") asdf:*central-registry*)
+(asdf:initialize-source-registry
+ '(:source-registry (:tree "$(dirname "$PWD")/") (:exclude "vendor" "deps" ".claude" ".git") :inherit-configuration))
 (handler-bind ((warning #'muffle-warning))
   (let ((*standard-output* (make-broadcast-stream))) (asdf:load-system "shuttle")))
 (in-package #:shuttle)

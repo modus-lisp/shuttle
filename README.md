@@ -111,15 +111,49 @@ need to *suspend mid-evaluation*; an explicit VM stack makes save/resume natural
 where a tree-walker would need a CPS rewrite. **GC is the host's** — JS objects
 are CL objects; only `WeakMap`/`WeakRef` need weak references.
 
+## The shuttle command
+
+`bin/shuttle` installs, bundles and minifies JavaScript, without node:
+
+```sh
+bin/shuttle install [name[@range] ...]       # resolve, verify and unpack into ./node_modules
+bin/shuttle bundle ENTRY [-o OUT]            # one ES module graph -> one script
+bin/shuttle minify FILE [-o OUT]             # strip comments and insignificant whitespace
+bin/shuttle --help                           # every option
+```
+
+`install` prefers `shuttle-lock.json`: while it still covers what `package.json` declares, it
+installs exactly those bytes; `--frozen` makes a stale lockfile an error rather than a
+re-resolve. It fetches over seal's TLS and checks every tarball against the registry's hash,
+so it needs [comb](https://github.com/modus-lisp/comb), [seal](https://github.com/modus-lisp/seal),
+[natrium](https://github.com/modus-lisp/natrium), [cram](https://github.com/modus-lisp/cram)
+and [cl-transport](https://github.com/modus-lisp/cl-transport) checked out beside this repo.
+
+`bin/shuttle` is a Lisp file that runs on `$LISP` (default `sbcl`). In a running image,
+`(shuttle.cli:main '("--help"))` is the same command without a process.
+
 ## Running the tests
 
 ```sh
-sbcl --script inspect/self-test.lisp            # quick smoke (26 cases + the seam)
+bin/test        # every offline gate, a few seconds
+# shuttle: every test passed
+```
+
+`bin/test` runs `(asdf:test-system "shuttle")`: the engine's self-test (the pipeline and the
+host seam), every ES module form, the bundler, 82,908 semver cases against npm's own `semver`,
+the npm client's offline logic, and the command's usage. It exits 0 only if every check
+passed, and runs on `$LISP` like `bin/shuttle`: `LISP=modus bin/test`.
+
+test262 needs a checkout of it and minutes of CPU, so it is run by hand:
+
+```sh
 git clone --depth 1 https://github.com/tc39/test262 test262-full
 inspect/run262.sh                               # full suite, batched + crash-isolated
 SHUTTLE_TEST262=$PWD/test262-full SHUTTLE_SUB=built-ins/Temporal \
-  sbcl --control-stack-size 256 --dynamic-space-size 4096 \
+  $LISP --control-stack-size 256 --dynamic-space-size 4096 \
   --script inspect/test262-sub.lisp             # one subtree, prints each FAIL
+SHUTTLE_TEST262=$PWD/test262-full \
+  $LISP --script inspect/minify-gate.lisp       # the minifier changes no program's meaning
 ```
 
 ## Security posture

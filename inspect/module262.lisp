@@ -7,11 +7,12 @@
 ;;;; directory.  A number that mixes "we get this wrong" with "we do not do this yet" tells you
 ;;;; nothing about either.
 ;;;;
-;;;; Run:  SHUTTLE_TEST262=$PWD/test262-full sbcl --script inspect/module262.lisp \
+;;;; Run:  SHUTTLE_TEST262=$PWD/test262-full $LISP --script inspect/module262.lisp \
 ;;;;         $PWD/test262-full/test/language/module-code/
 (require :asdf)
-(push (truename (merge-pathnames "../" (directory-namestring *load-truename*)))
-      asdf:*central-registry*)
+(asdf:initialize-source-registry     ; this checkout's parent: the siblings (comb) are there too
+ `(:source-registry (:tree ,(truename (merge-pathnames "../../" (directory-namestring *load-truename*))))
+                    (:exclude "vendor" "deps" ".claude" ".git") :inherit-configuration))
 (handler-bind ((warning #'muffle-warning))
   (let ((*standard-output* (make-broadcast-stream))) (asdf:load-system "shuttle")))
 (load (merge-pathnames "test262-lib.lisp" (directory-namestring *load-truename*)))

@@ -5,14 +5,12 @@
 ;;;; builds a fixture graph covering every shape the emitter has a branch for, bundles it, evals
 ;;;; the result, and reads the answers out of the entry's exports.
 ;;;;
-;;;; Run:  sbcl --script inspect/bundle-gate.lisp
+;;;;
+;;;; Part of shuttle/test: bin/test runs it, by RUN, which signals an error on a failure.
 
-(require :asdf)
-(push (truename (merge-pathnames "../" (directory-namestring *load-truename*)))
-      asdf:*central-registry*)
-(handler-bind ((warning #'muffle-warning))
-  (let ((*standard-output* (make-broadcast-stream))) (asdf:load-system "shuttle/bundle")))
-(in-package #:shuttle)
+(shuttle.gates:define-gate #:shuttle.bundle-gate #:*fails* #:ok #:*dir* #:put-file #:check-bundle)
+(in-package #:shuttle.bundle-gate)
+
 
 ;; NOTE: this file is IN-PACKAGE SHUTTLE so it can reach the internals, which means every helper
 ;; defined here can shadow one of the engine's own.  `put` did exactly that -- shuttle installs
@@ -29,76 +27,6 @@
   (with-open-file (s (concatenate 'string *dir* name) :direction :output
                                                       :if-exists :supersede :external-format :utf-8)
     (write-string text s)))
-
-(ensure-directories-exist *dir*)
-
-;;; ---- the fixture: one file per emitter branch ----------------------------------------------
-
-;; A default export that is a NAMED function declaration.  It binds its name in module scope as
-;; well as exporting it, and calling it locally is the shape that caught the emitter treating it
-;; as a function expression -- whose name is visible only inside its own body.
-(put-file "named-default.js" "
-export default function makeTable() { return 41; }
-export const built = makeTable() + 1;
-")
-
-;; An anonymous default, which really does need a synthesised local.
-(put-file "anon-default.js" "export default function () { return 'anon'; };")
-
-;; A LIVE binding: exported with `let` and reassigned after evaluation, from a function the
-;; importer calls.  An importer holding a snapshot sees 1 forever.
-(put-file "live.js" "
-export let n = 1;
-export function bump() { n = n + 1; }
-export const frozen = 100;
-")
-
-;; Re-exports, both named and star, plus `export * as`.
-(put-file "leaf.js" "export const x = 'x'; export const y = 'y';")
-(put-file "reexport.js" "
-export { x as renamedX } from './leaf.js';
-export * from './leaf.js';
-export * as everything from './leaf.js';
-")
-
-;; Ordinary shapes: const/let/function/class, and a local rename on the way out.
-(put-file "shapes.js" "
-export const K = 7;
-const hidden = 'h';
-export { hidden as shown };
-export class Thing { who() { return 'thing'; } }
-export const { d1, d2 } = { d1: 'd1', d2: 'd2' };
-")
-
-(put-file "entry.mjs" "
-import makeTable, { built } from './named-default.js';
-import anon from './anon-default.js';
-import { n, bump, frozen } from './live.js';
-import * as re from './reexport.js';
-import { K, shown, Thing, d1, d2 } from './shapes.js';
-
-bump();
-bump();
-
-export const answers = {
-  named_default_call: makeTable(),
-  named_default_local: built,
-  anon_default: anon(),
-  live_after_two_bumps: n,
-  const_export: frozen,
-  reexport_renamed: re.renamedX,
-  reexport_star: re.x + re.y,
-  reexport_star_as: re.everything.y,
-  plain_const: K,
-  local_rename: shown,
-  class_method: new Thing().who(),
-  destructured: d1 + d2
-};
-")
-
-;;; ---- bundle, then run it -------------------------------------------------------------------
-
-(format t "~&~%== the bundler ==~%")
 
 ;; Run the fixture's answers out of a bundle, so the SAME twelve checks can be pointed at the
 ;; minified output as at the plain one.  Minification is a source-to-source rewrite of a program
@@ -133,42 +61,115 @@ export const answers = {
         (ok "a destructuring export exports both names"
             (equal "d1d2" (got "destructured")) (got "destructured"))))))
 
-(let ((out nil))
-  (handler-case
-      (setf out (bundle (concatenate 'string *dir* "entry.mjs") :id-root (pathname *dir*)))
-    (error (e) (format t "~&  FAIL bundling: ~a~%" e) (incf *fails*)))
-  (when out
-    (ok "the bundle is one script, and it parses" (plusp (length out))
-        (format nil "~a bytes" (length out)))
-    (check-bundle out "plain")
+(defun run ()
+  (setf *fails* 0)
+  (ensure-directories-exist *dir*)
 
-    ;; The same graph, minified.  A whitespace minifier that broke one of these would be breaking
-    ;; a program whose correct answers are written down two screens up.
-    (format t "~&~%-- and again, minified --~%")
-    (let ((small (handler-case (bundle (concatenate 'string *dir* "entry.mjs")
-                                       :id-root (pathname *dir*) :minify t)
-                   (error (e) (format t "~&  FAIL minifying: ~a~%" e) (incf *fails*) nil))))
-      (when small
-        (ok "minifying the bundle makes it smaller and it still parses"
-            (< (length small) (length out))
-            (format nil "~d -> ~d bytes (~,1f%)" (length out) (length small)
-                    (* 100.0 (/ (length small) (length out)))))
-        (check-bundle small "minified")))))
+  ;;; ---- the fixture: one file per emitter branch ----------------------------------------------
 
-;;; ---- and the refusals, which are half the design --------------------------------------------
+  ;; A default export that is a NAMED function declaration.  It binds its name in module scope as
+  ;; well as exporting it, and calling it locally is the shape that caught the emitter treating it
+  ;; as a function expression -- whose name is visible only inside its own body.
+  (put-file "named-default.js" "
+export default function makeTable() { return 41; }
+export const built = makeTable() + 1;
+")
 
-(format t "~&~%-- what it refuses rather than guesses at --~%")
+  ;; An anonymous default, which really does need a synthesised local.
+  (put-file "anon-default.js" "export default function () { return 'anon'; };")
 
-(put-file "cyc-a.js" "import { b } from './cyc-b.js'; export const a = 'a' + b;")
-(put-file "cyc-b.js" "import { a } from './cyc-a.js'; export const b = 'b';")
-(ok "a cycle is named, not silently ordered"
-    (handler-case (progn (bundle (concatenate 'string *dir* "cyc-a.js") :id-root (pathname *dir*)) nil)
-      (bundle-error (e) (search "cycle" (bundle-error-text e)))))
+  ;; A LIVE binding: exported with `let` and reassigned after evaluation, from a function the
+  ;; importer calls.  An importer holding a snapshot sees 1 forever.
+  (put-file "live.js" "
+export let n = 1;
+export function bump() { n = n + 1; }
+export const frozen = 100;
+")
 
-(put-file "missing.js" "import x from './there-is-no-such-file.js'; export default x;")
-(ok "an unresolvable specifier says which one"
-    (handler-case (progn (bundle (concatenate 'string *dir* "missing.js") :id-root (pathname *dir*)) nil)
-      (bundle-error (e) (search "cannot resolve" (bundle-error-text e)))))
+  ;; Re-exports, both named and star, plus `export * as`.
+  (put-file "leaf.js" "export const x = 'x'; export const y = 'y';")
+  (put-file "reexport.js" "
+export { x as renamedX } from './leaf.js';
+export * from './leaf.js';
+export * as everything from './leaf.js';
+")
 
-(format t "~&~%== ~[all checks passed~:;~:*~d FAILED~] ==~%~%" *fails*)
-(sb-ext:exit :code (if (zerop *fails*) 0 1))
+  ;; Ordinary shapes: const/let/function/class, and a local rename on the way out.
+  (put-file "shapes.js" "
+export const K = 7;
+const hidden = 'h';
+export { hidden as shown };
+export class Thing { who() { return 'thing'; } }
+export const { d1, d2 } = { d1: 'd1', d2: 'd2' };
+")
+
+  (put-file "entry.mjs" "
+import makeTable, { built } from './named-default.js';
+import anon from './anon-default.js';
+import { n, bump, frozen } from './live.js';
+import * as re from './reexport.js';
+import { K, shown, Thing, d1, d2 } from './shapes.js';
+
+bump();
+bump();
+
+export const answers = {
+  named_default_call: makeTable(),
+  named_default_local: built,
+  anon_default: anon(),
+  live_after_two_bumps: n,
+  const_export: frozen,
+  reexport_renamed: re.renamedX,
+  reexport_star: re.x + re.y,
+  reexport_star_as: re.everything.y,
+  plain_const: K,
+  local_rename: shown,
+  class_method: new Thing().who(),
+  destructured: d1 + d2
+};
+")
+
+  ;;; ---- bundle, then run it -------------------------------------------------------------------
+
+  (format t "~&~%== the bundler ==~%")
+
+  (let ((out nil))
+    (handler-case
+        (setf out (bundle (concatenate 'string *dir* "entry.mjs") :id-root (pathname *dir*)))
+      (error (e) (format t "~&  FAIL bundling: ~a~%" e) (incf *fails*)))
+    (when out
+      (ok "the bundle is one script, and it parses" (plusp (length out))
+          (format nil "~a bytes" (length out)))
+      (check-bundle out "plain")
+
+      ;; The same graph, minified.  A whitespace minifier that broke one of these would be breaking
+      ;; a program whose correct answers are written down two screens up.
+      (format t "~&~%-- and again, minified --~%")
+      (let ((small (handler-case (bundle (concatenate 'string *dir* "entry.mjs")
+                                         :id-root (pathname *dir*) :minify t)
+                     (error (e) (format t "~&  FAIL minifying: ~a~%" e) (incf *fails*) nil))))
+        (when small
+          (ok "minifying the bundle makes it smaller and it still parses"
+              (< (length small) (length out))
+              (format nil "~d -> ~d bytes (~,1f%)" (length out) (length small)
+                      (* 100.0 (/ (length small) (length out)))))
+          (check-bundle small "minified")))))
+
+  ;;; ---- and the refusals, which are half the design --------------------------------------------
+
+  (format t "~&~%-- what it refuses rather than guesses at --~%")
+
+  (put-file "cyc-a.js" "import { b } from './cyc-b.js'; export const a = 'a' + b;")
+  (put-file "cyc-b.js" "import { a } from './cyc-a.js'; export const b = 'b';")
+  (ok "a cycle is named, not silently ordered"
+      (handler-case (progn (bundle (concatenate 'string *dir* "cyc-a.js") :id-root (pathname *dir*)) nil)
+        (bundle-error (e) (search "cycle" (bundle-error-text e)))))
+
+  (put-file "missing.js" "import x from './there-is-no-such-file.js'; export default x;")
+  (ok "an unresolvable specifier says which one"
+      (handler-case (progn (bundle (concatenate 'string *dir* "missing.js") :id-root (pathname *dir*)) nil)
+        (bundle-error (e) (search "cannot resolve" (bundle-error-text e)))))
+
+  (format t "~&~%== ~[all checks passed~:;~:*~d FAILED~] ==~%~%" *fails*)
+  (when (plusp *fails*) (error "shuttle bundle gate: ~d failures" *fails*))
+  t)

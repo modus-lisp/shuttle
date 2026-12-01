@@ -10,11 +10,12 @@
 ;;;; 267 tests in BOTH directions -- noise far larger than any effect this rule could have.
 ;;;; Parsing has no clock in it, so this comparison is exact and repeatable.
 ;;;;
-;;;;   SHUTTLE_TEST262=<checkout> sbcl --script inspect/brace-rule-diff.lisp
+;;;;   SHUTTLE_TEST262=<checkout> $LISP --script inspect/brace-rule-diff.lisp
 
 (require :asdf)
-(push (truename (merge-pathnames "../" (directory-namestring *load-truename*)))
-      asdf:*central-registry*)
+(asdf:initialize-source-registry     ; this checkout's parent: the siblings (comb) are there too
+ `(:source-registry (:tree ,(truename (merge-pathnames "../../" (directory-namestring *load-truename*))))
+                    (:exclude "vendor" "deps" ".claude" ".git") :inherit-configuration))
 (handler-bind ((warning #'muffle-warning))
   (let ((*standard-output* (make-broadcast-stream))) (asdf:load-system "shuttle/bundle")))
 (in-package #:shuttle)

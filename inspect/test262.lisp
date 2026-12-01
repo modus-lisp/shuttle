@@ -1,12 +1,14 @@
 ;;;; test262.lisp — run the WHOLE suite and report a pass-rate, per area.
-;;;;   SHUTTLE_TEST262=<checkout> sbcl --script inspect/test262.lisp
+;;;;   SHUTTLE_TEST262=<checkout> $LISP --script inspect/test262.lisp
 ;;;; Defaults to the committed slice (inspect/test262/); point it at a full
 ;;;; checkout for the whole suite. Positive test passes iff it runs without
 ;;;; throwing; negative iff it throws. Prints a "SUMMARY <pass> <total>" line
 ;;;; and a per-area table; a per-instruction budget guards against infinite loops.
 ;;;; The scoring engine lives in test262-lib.lisp (shared with test262-sub.lisp).
 (require :asdf)
-(push (truename (merge-pathnames "../" (directory-namestring *load-truename*))) asdf:*central-registry*)
+(asdf:initialize-source-registry     ; this checkout's parent: the siblings (comb) are there too
+ `(:source-registry (:tree ,(truename (merge-pathnames "../../" (directory-namestring *load-truename*))))
+                    (:exclude "vendor" "deps" ".claude" ".git") :inherit-configuration))
 (handler-bind ((warning #'muffle-warning)) (asdf:load-system "shuttle"))
 (in-package #:shuttle)
 (load (merge-pathnames "test262-lib.lisp" (directory-namestring *load-truename*)))
